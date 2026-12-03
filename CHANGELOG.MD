@@ -1,5 +1,11 @@
 # 🔑🔒 Changelog
 
+# 7.0 December 3rd, 2026
+
+- **Breaking:** drop .NET 8 and .NET 9, which reached end of support on November 10th, 2026. The package now targets .NET 10, .NET 11 and .NET Framework 4.8.1.
+- Add support for .NET 11
+- `Microsoft.Bcl.HashCode` and `System.Threading.Tasks.Extensions` are now only dependencies on .NET Framework, where they are needed
+
 # 6.2.1 December 3rd, 2026
 
 - Fix `KeyedSemaphoresDictionary` leaking an entry for every `Lock`, `LockAsync`, `TryLock` or `TryLockAsync` call that timed out or was cancelled while waiting (#146)

@@ -4,7 +4,7 @@
 
 **KeyedSemaphores** is a C# library that provides per-key locking primitives to improve parallelism in multithreaded applications. Instead of a single global lock, callers acquire a lock scoped to a string key, so only threads sharing the same key are serialized.
 
-NuGet package: `KeyedSemaphores` — targets .NET 8.0, .NET 9.0, .NET 10.0, and .NET Framework 4.8.1.
+NuGet package: `KeyedSemaphores` — targets .NET 10.0, .NET 11.0, and .NET Framework 4.8.1.
 
 ## Repository layout
 
