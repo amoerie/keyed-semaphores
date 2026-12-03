@@ -63,10 +63,11 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           SHORT="${VERSION%.0}"
+          # Append "" to force string comparison, otherwise awk compares numerically and 6.10 == 6.1
           awk -v full="$VERSION" -v short="$SHORT" '
             /^# / {
               if (found) exit
-              if ($2 == full || $2 == short) { found = 1; next }
+              if (($2 "") == (full "") || ($2 "") == (short "")) { found = 1; next }
             }
             found { print }
           ' CHANGELOG.MD | sed -e '/./,$!d' > release-notes.md
