@@ -2,7 +2,12 @@
   <PropertyGroup>
     <!-- Nullable reference types are enabled for every project in the solution -->
     <Nullable>enable</Nullable>
-    <!-- Enable every compiler warning wave, including the ones added by future compiler versions -->
+    <!--
+      Enable every compiler warning wave, including the ones added by future compilers.
+      By default the SDK ties WarningLevel to the target framework (e.g. 10 for net10.0), and to 4 (no warning waves at all)
+      for .NET Framework, and AnalysisLevel=latest does not raise it. Any value above the newest wave enables all of them.
+      See https://learn.microsoft.com/dotnet/csharp/language-reference/compiler-messages/warning-waves
+    -->
     <WarningLevel>9999</WarningLevel>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
