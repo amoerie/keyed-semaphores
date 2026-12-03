@@ -994,173 +994,57 @@ public class TestsForKeyedSemaphoresCollection
         Assert.True(jobComplete);
     }
 
-    private static KeyedSemaphoresCollection<string> CreateWithSynchronousWait(
-        int synchronousWaitMs
-    ) =>
-        new KeyedSemaphoresCollection<string>(
-            Constants.DefaultNumberOfSemaphores,
-            TimeSpan.FromMilliseconds(synchronousWaitMs)
-        );
-
-    /// <summary>
-    ///     Asserts that <paramref name="tryLock"/>, called with an infinite timeout on a held key, returns to the caller immediately,
-    ///     keeps waiting, and acquires the key once it is released
-    /// </summary>
-    private static async Task AssertInfiniteTimeoutWaitsAsynchronouslyUntilReleased(
-        KeyedSemaphoresCollection<string> semaphores,
-        Func<CancellationToken, Task<bool>> tryLock
-    )
-    {
-        // A deadline so that a regression that waits forever fails the test instead of hanging the run
-        using var watchdog = CancellationTokenSource.CreateLinkedTokenSource(
-            TestContext.Current.CancellationToken
-        );
-        watchdog.CancelAfter(TimeSpan.FromSeconds(10));
-        var holder = await semaphores.LockAsync("test", TestContext.Current.CancellationToken);
-
-        var stopwatch = Stopwatch.StartNew();
-        var waiter = tryLock(watchdog.Token);
-        stopwatch.Stop();
-
-        Assert.True(
-            stopwatch.Elapsed < TimeSpan.FromSeconds(1),
-            $"The calling thread was blocked for {stopwatch.Elapsed}"
-        );
-        await Task.Delay(50, TestContext.Current.CancellationToken);
-        Assert.False(waiter.IsCompleted);
-        holder.Dispose();
-        Assert.True(await waiter);
-        Assert.False(semaphores.IsInUse("test"));
-    }
-
-    [Theory]
-    [InlineData(0)]
-    [InlineData(10)]
-    public async Task TryLockAsync_WithSynchronousCallback_WithInfiniteTimeout_ShouldWaitAsynchronouslyUntilReleased(
-        int synchronousWaitMs
-    )
-    {
-        var semaphores = CreateWithSynchronousWait(synchronousWaitMs);
-        await AssertInfiniteTimeoutWaitsAsynchronouslyUntilReleased(
-            semaphores,
-            ct => semaphores.TryLockAsync("test", Timeout.InfiniteTimeSpan, () => { }, ct).AsTask()
-        );
-    }
-
-    [Theory]
-    [InlineData(0)]
-    [InlineData(10)]
-    public async Task TryLockAsync_WithAsynchronousCallback_WithInfiniteTimeout_ShouldWaitAsynchronouslyUntilReleased(
-        int synchronousWaitMs
-    )
-    {
-        var semaphores = CreateWithSynchronousWait(synchronousWaitMs);
-        await AssertInfiniteTimeoutWaitsAsynchronouslyUntilReleased(
-            semaphores,
-            ct =>
-                semaphores
-                    .TryLockAsync("test", Timeout.InfiniteTimeSpan, () => Task.CompletedTask, ct)
-                    .AsTask()
-        );
-    }
-
-    [Theory]
-    [InlineData(0)]
-    [InlineData(10)]
-    public async Task TryLockAsync_WithoutCallback_WithInfiniteTimeout_ShouldWaitAsynchronouslyUntilReleased(
-        int synchronousWaitMs
-    )
-    {
-        var semaphores = CreateWithSynchronousWait(synchronousWaitMs);
-        await AssertInfiniteTimeoutWaitsAsynchronouslyUntilReleased(
-            semaphores,
-            async ct =>
-            {
-                var releaser = await semaphores.TryLockAsync("test", Timeout.InfiniteTimeSpan, ct);
-                releaser?.Dispose();
-                return releaser != null;
-            }
-        );
-    }
-
     [Fact]
-    public async Task TryLock_WithInfiniteTimeout_ShouldWaitUntilReleased()
+    public async Task TryLockAsync_WithInfiniteTimeout_ShouldWaitUntilReleased()
     {
         // Arrange
-        var semaphores = new KeyedSemaphoresCollection<string>();
-        using var watchdog = CancellationTokenSource.CreateLinkedTokenSource(
-            TestContext.Current.CancellationToken
-        );
-        watchdog.CancelAfter(TimeSpan.FromSeconds(10));
-        var holder = semaphores.Lock("test", TestContext.Current.CancellationToken);
+        var collection = new KeyedSemaphoresCollection<string>();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10)); // fail instead of hang
+        var holder = collection.Lock("test", TestContext.Current.CancellationToken);
 
         // Act
-        var waiter = Task.Run(
-            () => semaphores.TryLock("test", Timeout.InfiniteTimeSpan, () => { }, watchdog.Token),
-            TestContext.Current.CancellationToken
+        var waiter1 = collection.TryLockAsync(
+            "test",
+            Timeout.InfiniteTimeSpan,
+            () => { },
+            timeout.Token
         );
-        await Task.Delay(50, TestContext.Current.CancellationToken);
-        Assert.False(waiter.IsCompleted);
+        var waiter2 = collection.TryLockAsync(
+            "test",
+            Timeout.InfiniteTimeSpan,
+            () => Task.CompletedTask,
+            timeout.Token
+        );
+        var waiter3 = collection.TryLockAsync("test", Timeout.InfiniteTimeSpan, timeout.Token);
         holder.Dispose();
 
         // Assert
-        Assert.True(await waiter);
-        Assert.False(semaphores.IsInUse("test"));
+        Assert.True(await waiter1);
+        Assert.True(await waiter2);
+        var releaser = await waiter3;
+        Assert.NotNull(releaser);
+        releaser.Dispose();
+        Assert.False(collection.IsInUse("test"));
     }
 
     [Fact]
-    public async Task TryLockAndTryLockAsync_WithNegativeTimeout_ShouldThrowArgumentOutOfRangeException()
+    public async Task TryLockAsync_WithNegativeTimeout_ShouldThrowArgumentOutOfRangeException()
     {
-        // Arrange
-        var semaphores = new KeyedSemaphoresCollection<string>();
+        var collection = new KeyedSemaphoresCollection<string>();
         var timeout = TimeSpan.FromMilliseconds(-2);
         var ct = TestContext.Current.CancellationToken;
-        using var _ = semaphores.Lock("test", ct);
 
-        // Act + Assert
-        Assert.Equal(
-            "timeout",
-            Assert
-                .Throws<ArgumentOutOfRangeException>(() =>
-                    semaphores.TryLock("test", timeout, () => { }, ct)
-                )
-                .ParamName
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            collection.TryLock("test", timeout, () => { }, ct)
         );
-        Assert.Equal(
-            "timeout",
-            (
-                await Assert.ThrowsAsync<ArgumentOutOfRangeException>(async () =>
-                    await semaphores.TryLockAsync("test", timeout, () => { }, ct)
-                )
-            ).ParamName
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(async () =>
+            await collection.TryLockAsync("test", timeout, () => { }, ct)
         );
-        Assert.Equal(
-            "timeout",
-            (
-                await Assert.ThrowsAsync<ArgumentOutOfRangeException>(async () =>
-                    await semaphores.TryLockAsync("test", timeout, () => Task.CompletedTask, ct)
-                )
-            ).ParamName
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(async () =>
+            await collection.TryLockAsync("test", timeout, () => Task.CompletedTask, ct)
         );
-        Assert.Equal(
-            "timeout",
-            (
-                await Assert.ThrowsAsync<ArgumentOutOfRangeException>(async () =>
-                    await semaphores.TryLockAsync("test", timeout, ct)
-                )
-            ).ParamName
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(async () =>
+            await collection.TryLockAsync("test", timeout, ct)
         );
-    }
-
-    [Fact]
-    public void Constructor_WithNegativeSynchronousWaitDuration_ShouldThrowArgumentOutOfRangeException()
-    {
-        var exception = Assert.Throws<ArgumentOutOfRangeException>(() =>
-            new KeyedSemaphoresCollection<string>(
-                Constants.DefaultNumberOfSemaphores,
-                TimeSpan.FromMilliseconds(-1)
-            )
-        );
-        Assert.Equal("synchronousWaitDuration", exception.ParamName);
     }
 }

@@ -155,7 +155,14 @@ namespace KeyedSemaphores
             {
                 throw new ArgumentNullException(nameof(key));
             }
-            Timeouts.ThrowIfInvalid(timeout);
+            if (timeout < TimeSpan.Zero && timeout != Timeout.InfiniteTimeSpan)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(timeout),
+                    timeout,
+                    "Timeout cannot be negative, except for Timeout.InfiniteTimeSpan"
+                );
+            }
 
             cancellationToken.ThrowIfCancellationRequested();
 
@@ -165,7 +172,7 @@ namespace KeyedSemaphores
 
             try
             {
-                if (Timeouts.FitsInSynchronousWait(timeout, _synchronousWaitDuration))
+                if (timeout != Timeout.InfiniteTimeSpan && timeout < _synchronousWaitDuration)
                 {
                     if (!semaphore.Wait(timeout, cancellationToken))
                     {
@@ -179,10 +186,9 @@ namespace KeyedSemaphores
                         !semaphore.Wait(_synchronousWaitDuration, cancellationToken)
                         && !await semaphore
                             .WaitAsync(
-                                Timeouts.RemainingAfterSynchronousWait(
-                                    timeout,
-                                    _synchronousWaitDuration
-                                ),
+                                timeout == Timeout.InfiniteTimeSpan
+                                    ? timeout
+                                    : timeout - _synchronousWaitDuration,
                                 cancellationToken
                             )
                             .ConfigureAwait(false)
@@ -225,7 +231,14 @@ namespace KeyedSemaphores
         {
             if (key == null)
                 throw new ArgumentNullException(nameof(key));
-            Timeouts.ThrowIfInvalid(timeout);
+            if (timeout < TimeSpan.Zero && timeout != Timeout.InfiniteTimeSpan)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(timeout),
+                    timeout,
+                    "Timeout cannot be negative, except for Timeout.InfiniteTimeSpan"
+                );
+            }
 
             cancellationToken.ThrowIfCancellationRequested();
 
@@ -235,7 +248,7 @@ namespace KeyedSemaphores
 
             try
             {
-                if (Timeouts.FitsInSynchronousWait(timeout, _synchronousWaitDuration))
+                if (timeout != Timeout.InfiniteTimeSpan && timeout < _synchronousWaitDuration)
                 {
                     if (!semaphore.Wait(timeout, cancellationToken))
                     {
@@ -249,10 +262,9 @@ namespace KeyedSemaphores
                         !semaphore.Wait(_synchronousWaitDuration, cancellationToken)
                         && !await semaphore
                             .WaitAsync(
-                                Timeouts.RemainingAfterSynchronousWait(
-                                    timeout,
-                                    _synchronousWaitDuration
-                                ),
+                                timeout == Timeout.InfiniteTimeSpan
+                                    ? timeout
+                                    : timeout - _synchronousWaitDuration,
                                 cancellationToken
                             )
                             .ConfigureAwait(false)
@@ -294,7 +306,14 @@ namespace KeyedSemaphores
         {
             if (key == null)
                 throw new ArgumentNullException(nameof(key));
-            Timeouts.ThrowIfInvalid(timeout);
+            if (timeout < TimeSpan.Zero && timeout != Timeout.InfiniteTimeSpan)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(timeout),
+                    timeout,
+                    "Timeout cannot be negative, except for Timeout.InfiniteTimeSpan"
+                );
+            }
 
             cancellationToken.ThrowIfCancellationRequested();
 
@@ -304,7 +323,7 @@ namespace KeyedSemaphores
 
             try
             {
-                if (Timeouts.FitsInSynchronousWait(timeout, _synchronousWaitDuration))
+                if (timeout != Timeout.InfiniteTimeSpan && timeout < _synchronousWaitDuration)
                 {
                     if (!semaphore.Wait(timeout, cancellationToken))
                     {
@@ -318,10 +337,9 @@ namespace KeyedSemaphores
                         !semaphore.Wait(_synchronousWaitDuration, cancellationToken)
                         && !await semaphore
                             .WaitAsync(
-                                Timeouts.RemainingAfterSynchronousWait(
-                                    timeout,
-                                    _synchronousWaitDuration
-                                ),
+                                timeout == Timeout.InfiniteTimeSpan
+                                    ? timeout
+                                    : timeout - _synchronousWaitDuration,
                                 cancellationToken
                             )
                             .ConfigureAwait(false)
@@ -377,7 +395,14 @@ namespace KeyedSemaphores
         {
             if (key == null)
                 throw new ArgumentNullException(nameof(key));
-            Timeouts.ThrowIfInvalid(timeout);
+            if (timeout < TimeSpan.Zero && timeout != Timeout.InfiniteTimeSpan)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(timeout),
+                    timeout,
+                    "Timeout cannot be negative, except for Timeout.InfiniteTimeSpan"
+                );
+            }
             cancellationToken.ThrowIfCancellationRequested();
 
             var keyedSemaphore = GetKeyedSemaphore(key);
