@@ -1238,4 +1238,34 @@ public class TestsForKeyedSemaphoresDictionary
             )
         );
     }
+
+    private sealed class CountingSynchronizationContext : SynchronizationContext
+    {
+        public int Posts;
+
+        public override void Post(SendOrPostCallback d, object state)
+        {
+            Interlocked.Increment(ref Posts);
+            base.Post(d, state);
+        }
+    }
+
+    [Fact]
+    public async Task LockAsync_ShouldNotResumeOnTheCallersSynchronizationContext()
+    {
+        // Arrange
+        var dictionary = new KeyedSemaphoresDictionary<string>();
+        var holder = dictionary.Lock("test", TestContext.Current.CancellationToken);
+        var context = new CountingSynchronizationContext();
+
+        // Act
+        SynchronizationContext.SetSynchronizationContext(context);
+        var waiter = dictionary.LockAsync("test", TestContext.Current.CancellationToken);
+        SynchronizationContext.SetSynchronizationContext(null);
+        holder.Dispose();
+        (await waiter).Dispose();
+
+        // Assert
+        Assert.Equal(0, context.Posts);
+    }
 }
