@@ -71,7 +71,7 @@ namespace KeyedSemaphores
         }
 
         /// <inheritdoc cref="IKeyedSemaphoresCollection{TKey}.TryLockAsync(TKey,System.TimeSpan,System.Threading.CancellationToken)" />
-        public static async ValueTask<IDisposable?> TryLockAsync(
+        public static ValueTask<IDisposable?> TryLockAsync(
             string key,
             TimeSpan timeout,
             CancellationToken cancellationToken = default
@@ -79,7 +79,7 @@ namespace KeyedSemaphores
         {
             if (key == null)
                 throw new ArgumentNullException(nameof(key));
-            return await Dictionary.TryLockAsync(key, timeout, cancellationToken);
+            return Dictionary.TryLockAsync(key, timeout, cancellationToken);
         }
 
         /// <inheritdoc cref="IKeyedSemaphoresCollection{TKey}.IsInUse" />
