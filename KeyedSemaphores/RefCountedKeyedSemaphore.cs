@@ -110,7 +110,15 @@ namespace KeyedSemaphores
             public void Dispose()
             {
                 _semaphoreSlim.Release();
+                ReleaseReference();
+            }
 
+            /// <summary>
+            /// Decrements the reference count without releasing the semaphore, removing it from the dictionary if this was the last reference.
+            /// Use this when a caller obtained a reference but never acquired the semaphore (timeout, cancellation, ...)
+            /// </summary>
+            public void ReleaseReference()
+            {
                 while (true)
                 {
                     if (!_keyedSemaphores.TryGetValue(_key, out var existingKeyedSemaphore))

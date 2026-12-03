@@ -110,11 +110,24 @@ namespace KeyedSemaphores
 
             var keyedSemaphore = GetKeyedSemaphore(key);
             var semaphore = keyedSemaphore._semaphore;
+            var acquired = false;
 
-            // Optionally wait synchronously for a little bit to try to avoid a Task allocation, then wait asynchronously
-            if (!semaphore.Wait(_synchronousWaitDuration, cancellationToken))
+            try
             {
-                await semaphore.WaitAsync(cancellationToken);
+                // Optionally wait synchronously for a little bit to try to avoid a Task allocation, then wait asynchronously
+                if (!semaphore.Wait(_synchronousWaitDuration, cancellationToken))
+                {
+                    await semaphore.WaitAsync(cancellationToken);
+                }
+
+                acquired = true;
+            }
+            finally
+            {
+                if (!acquired)
+                {
+                    keyedSemaphore._releaser.ReleaseReference();
+                }
             }
 
             return keyedSemaphore._releaser;
@@ -146,25 +159,41 @@ namespace KeyedSemaphores
 
             var keyedSemaphore = GetKeyedSemaphore(key);
             var semaphore = keyedSemaphore._semaphore;
+            var acquired = false;
 
-            if (timeout < _synchronousWaitDuration)
+            try
             {
-                if (!semaphore.Wait(timeout, cancellationToken))
+                if (timeout < _synchronousWaitDuration)
                 {
-                    return false;
+                    if (!semaphore.Wait(timeout, cancellationToken))
+                    {
+                        return false;
+                    }
                 }
-            }
-            else
-            {
-                // Optionally wait synchronously for a little bit to try to avoid a Task allocation, then wait asynchronously
-                if (
-                    !semaphore.Wait(_synchronousWaitDuration, cancellationToken)
-                    && !await semaphore
-                        .WaitAsync(timeout.Subtract(_synchronousWaitDuration), cancellationToken)
-                        .ConfigureAwait(false)
-                )
+                else
                 {
-                    return false;
+                    // Optionally wait synchronously for a little bit to try to avoid a Task allocation, then wait asynchronously
+                    if (
+                        !semaphore.Wait(_synchronousWaitDuration, cancellationToken)
+                        && !await semaphore
+                            .WaitAsync(
+                                timeout.Subtract(_synchronousWaitDuration),
+                                cancellationToken
+                            )
+                            .ConfigureAwait(false)
+                    )
+                    {
+                        return false;
+                    }
+                }
+
+                acquired = true;
+            }
+            finally
+            {
+                if (!acquired)
+                {
+                    keyedSemaphore._releaser.ReleaseReference();
                 }
             }
 
@@ -196,25 +225,41 @@ namespace KeyedSemaphores
 
             var keyedSemaphore = GetKeyedSemaphore(key);
             var semaphore = keyedSemaphore._semaphore;
+            var acquired = false;
 
-            if (timeout < _synchronousWaitDuration)
+            try
             {
-                if (!semaphore.Wait(timeout, cancellationToken))
+                if (timeout < _synchronousWaitDuration)
                 {
-                    return false;
+                    if (!semaphore.Wait(timeout, cancellationToken))
+                    {
+                        return false;
+                    }
                 }
-            }
-            else
-            {
-                // Optionally wait synchronously for a little bit to try to avoid a Task allocation, then wait asynchronously
-                if (
-                    !semaphore.Wait(_synchronousWaitDuration, cancellationToken)
-                    && !await semaphore
-                        .WaitAsync(timeout.Subtract(_synchronousWaitDuration), cancellationToken)
-                        .ConfigureAwait(false)
-                )
+                else
                 {
-                    return false;
+                    // Optionally wait synchronously for a little bit to try to avoid a Task allocation, then wait asynchronously
+                    if (
+                        !semaphore.Wait(_synchronousWaitDuration, cancellationToken)
+                        && !await semaphore
+                            .WaitAsync(
+                                timeout.Subtract(_synchronousWaitDuration),
+                                cancellationToken
+                            )
+                            .ConfigureAwait(false)
+                    )
+                    {
+                        return false;
+                    }
+                }
+
+                acquired = true;
+            }
+            finally
+            {
+                if (!acquired)
+                {
+                    keyedSemaphore._releaser.ReleaseReference();
                 }
             }
 
@@ -245,25 +290,41 @@ namespace KeyedSemaphores
 
             var keyedSemaphore = GetKeyedSemaphore(key);
             var semaphore = keyedSemaphore._semaphore;
+            var acquired = false;
 
-            if (timeout < _synchronousWaitDuration)
+            try
             {
-                if (!semaphore.Wait(timeout, cancellationToken))
+                if (timeout < _synchronousWaitDuration)
                 {
-                    return null;
+                    if (!semaphore.Wait(timeout, cancellationToken))
+                    {
+                        return null;
+                    }
                 }
-            }
-            else
-            {
-                // Optionally wait synchronously for a little bit to try to avoid a Task allocation, then wait asynchronously
-                if (
-                    !semaphore.Wait(_synchronousWaitDuration, cancellationToken)
-                    && !await semaphore
-                        .WaitAsync(timeout.Subtract(_synchronousWaitDuration), cancellationToken)
-                        .ConfigureAwait(false)
-                )
+                else
                 {
-                    return null;
+                    // Optionally wait synchronously for a little bit to try to avoid a Task allocation, then wait asynchronously
+                    if (
+                        !semaphore.Wait(_synchronousWaitDuration, cancellationToken)
+                        && !await semaphore
+                            .WaitAsync(
+                                timeout.Subtract(_synchronousWaitDuration),
+                                cancellationToken
+                            )
+                            .ConfigureAwait(false)
+                    )
+                    {
+                        return null;
+                    }
+                }
+
+                acquired = true;
+            }
+            finally
+            {
+                if (!acquired)
+                {
+                    keyedSemaphore._releaser.ReleaseReference();
                 }
             }
 
@@ -279,7 +340,17 @@ namespace KeyedSemaphores
 
             var keyedSemaphore = GetKeyedSemaphore(key);
             var semaphore = keyedSemaphore._semaphore;
-            semaphore.Wait(cancellationToken);
+
+            try
+            {
+                semaphore.Wait(cancellationToken);
+            }
+            catch
+            {
+                keyedSemaphore._releaser.ReleaseReference();
+                throw;
+            }
+
             return keyedSemaphore._releaser;
         }
 
@@ -297,9 +368,23 @@ namespace KeyedSemaphores
 
             var keyedSemaphore = GetKeyedSemaphore(key);
             var semaphore = keyedSemaphore._semaphore;
-            if (!semaphore.Wait(timeout, cancellationToken))
+            var acquired = false;
+
+            try
             {
-                return false;
+                if (!semaphore.Wait(timeout, cancellationToken))
+                {
+                    return false;
+                }
+
+                acquired = true;
+            }
+            finally
+            {
+                if (!acquired)
+                {
+                    keyedSemaphore._releaser.ReleaseReference();
+                }
             }
 
             try
@@ -313,6 +398,11 @@ namespace KeyedSemaphores
 
             return true;
         }
+
+        /// <summary>
+        ///     The number of keys that currently have a semaphore in the dictionary (exposed for tests)
+        /// </summary>
+        internal int Count => _keyedSemaphores.Count;
 
         /// <inheritdoc />
         public bool IsInUse(TKey key)
