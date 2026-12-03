@@ -1,5 +1,12 @@
 # 🔑🔒 Changelog
 
+# 6.2.1 December 3rd, 2026
+
+- Fix `KeyedSemaphoresDictionary` leaking an entry for every `Lock`, `LockAsync`, `TryLock` or `TryLockAsync` call that timed out or was cancelled while waiting (#146)
+- `Timeout.InfiniteTimeSpan` now waits indefinitely (asynchronously) in every `TryLockAsync` overload, as documented. Previously two overloads blocked the calling thread forever and one rejected it.
+Other negative timeouts are now rejected up front, and `KeyedSemaphoresDictionary` rejects a negative `synchronousWaitDuration` like `KeyedSemaphoresCollection` already did (#147)
+- Don't resume on the caller's `SynchronizationContext` in `LockAsync` and the static `KeyedSemaphore.TryLockAsync` (#148)
+
 # 6.2 December 3rd, 2026
 
 - Change the default synchronous wait duration from 10ms to zero. `LockAsync` and `TryLockAsync` no longer block the calling thread before waiting asynchronously.
