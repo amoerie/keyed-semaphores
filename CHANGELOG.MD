@@ -1,5 +1,11 @@
 # 🔑🔒 Changelog
 
+# 6.2 December 3rd, 2026
+
+- Change the default synchronous wait duration from 10ms to zero. `LockAsync` and `TryLockAsync` no longer block the calling thread before waiting asynchronously.
+Under contention the old default blocked a thread pool thread for up to 10ms per waiting caller, which could starve the thread pool and stall the lock holder itself.
+To restore the old behaviour, pass `TimeSpan.FromMilliseconds(10)` as `synchronousWaitDuration` to the `KeyedSemaphoresDictionary` or `KeyedSemaphoresCollection` constructor.
+
 # 6.1 April 19th, 2026
 
 - Add support for .NET 10
