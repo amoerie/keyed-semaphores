@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Threading;
@@ -71,42 +71,60 @@ public class TestsForTimeouts
         }
     }
 
+    public static TheoryData<string, int, string> ImplementationsAndAsyncOverloads()
+    {
+        var data = new TheoryData<string, int, string>();
+        foreach (var implementation in Implementations)
+        {
+            foreach (var overload in AsyncOverloads)
+            {
+                data.Add(implementation.Data.Item1, implementation.Data.Item2, overload);
+            }
+        }
+        return data;
+    }
+
+    /// <summary>
+    ///     A deadline for waits that are expected to succeed, so a regression that waits forever fails the test instead of hanging the run
+    /// </summary>
+    private static CancellationTokenSource Watchdog()
+    {
+        var watchdog = CancellationTokenSource.CreateLinkedTokenSource(
+            TestContext.Current.CancellationToken
+        );
+        watchdog.CancelAfter(TimeSpan.FromSeconds(10));
+        return watchdog;
+    }
+
     [Theory]
-    [MemberData(nameof(Implementations))]
+    [MemberData(nameof(ImplementationsAndAsyncOverloads))]
     public async Task TryLockAsync_WithInfiniteTimeout_ShouldWaitAsynchronouslyUntilReleased(
         string implementation,
-        int synchronousWaitMs
+        int synchronousWaitMs,
+        string overload
     )
     {
+        // Arrange
         var semaphores = Create(implementation, synchronousWaitMs);
+        using var watchdog = Watchdog();
+        var holder = await semaphores.LockAsync("test", TestContext.Current.CancellationToken);
 
-        foreach (var overload in AsyncOverloads)
-        {
-            // Arrange
-            var holder = await semaphores.LockAsync("test", TestContext.Current.CancellationToken);
+        // Act
+        var stopwatch = Stopwatch.StartNew();
+        var waiter = TryLockAsync(semaphores, overload, Timeout.InfiniteTimeSpan, watchdog.Token);
+        stopwatch.Stop();
 
-            // Act
-            var stopwatch = Stopwatch.StartNew();
-            var waiter = TryLockAsync(
-                semaphores,
-                overload,
-                Timeout.InfiniteTimeSpan,
-                TestContext.Current.CancellationToken
-            );
-            stopwatch.Stop();
+        // Assert: the caller must not be blocked, and the waiter must still be waiting
+        Assert.True(
+            stopwatch.Elapsed < TimeSpan.FromSeconds(1),
+            $"{overload} blocked the calling thread for {stopwatch.Elapsed}"
+        );
+        await Task.Delay(50, TestContext.Current.CancellationToken);
+        Assert.False(waiter.IsCompleted, $"{overload} gave up waiting");
 
-            // Assert: the caller must not be blocked, and the waiter must still be waiting
-            Assert.True(
-                stopwatch.Elapsed < TimeSpan.FromSeconds(1),
-                $"{overload} blocked the calling thread for {stopwatch.Elapsed}"
-            );
-            await Task.Delay(50, TestContext.Current.CancellationToken);
-            Assert.False(waiter.IsCompleted, $"{overload} gave up waiting");
-
-            holder.Dispose();
-            Assert.True(await waiter, $"{overload} did not acquire the lock after release");
-            Assert.False(semaphores.IsInUse("test"));
-        }
+        holder.Dispose();
+        Assert.True(await waiter, $"{overload} did not acquire the lock after release");
+        Assert.False(semaphores.IsInUse("test"));
     }
 
     [Theory]
@@ -118,17 +136,12 @@ public class TestsForTimeouts
     {
         // Arrange
         var semaphores = Create(implementation, synchronousWaitMs);
+        using var watchdog = Watchdog();
         var holder = semaphores.Lock("test", TestContext.Current.CancellationToken);
 
         // Act
         var waiter = Task.Run(
-            () =>
-                semaphores.TryLock(
-                    "test",
-                    Timeout.InfiniteTimeSpan,
-                    () => { },
-                    TestContext.Current.CancellationToken
-                ),
+            () => semaphores.TryLock("test", Timeout.InfiniteTimeSpan, () => { }, watchdog.Token),
             TestContext.Current.CancellationToken
         );
         await Task.Delay(50, TestContext.Current.CancellationToken);
