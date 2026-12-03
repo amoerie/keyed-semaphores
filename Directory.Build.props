@@ -2,5 +2,8 @@
   <PropertyGroup>
     <!-- Nullable reference types are enabled for every project in the solution -->
     <Nullable>enable</Nullable>
+    <!-- Enable every compiler warning wave, including the ones added by future compiler versions -->
+    <WarningLevel>9999</WarningLevel>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
 </Project>
