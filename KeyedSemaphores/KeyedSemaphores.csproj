@@ -9,7 +9,7 @@
     <RepositoryUrl>https://github.com/amoerie/keyed-semaphores</RepositoryUrl>
     <RepositoryType>GIT</RepositoryType>
     <Version>6.2.0</Version>
-    <DocumentationFile>bin\$(Configuration)\KeyedSemaphores.xml</DocumentationFile>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <RootNamespace>KeyedSemaphores</RootNamespace>
     <Description>Keyed semaphores are keyed lock objects that improve the parallelism in your application</Description>
     <Copyright>MIT</Copyright>
