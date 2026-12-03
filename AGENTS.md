@@ -15,7 +15,8 @@ NuGet package: `KeyedSemaphores` — targets .NET 8.0, .NET 9.0, .NET 10.0, and 
 | `KeyedSemaphores.Benchmarks/` | BenchmarkDotNet benchmarks |
 | `KeyedSemaphores.Samples/` | Usage samples |
 | `CHANGELOG.MD` | Version history |
-| `publish.ps1` | NuGet publish script |
+| `.github/workflows/release.yml` | Manually triggered release workflow (NuGet trusted publishing) |
+| `.github/RELEASING.md` | How to make a release |
 
 ## Build and test
 
@@ -59,6 +60,11 @@ CI runs on `windows-latest` and executes all four steps above. PRs must pass for
 4. Run `dotnet csharpier .` then `dotnet build --configuration Release` then `dotnet test --configuration Release`.
 5. Update `CHANGELOG.MD` with the change and today's date.
 6. Open a PR against `main`.
+
+## Releasing
+
+Releases are published by running the `release` GitHub Actions workflow from `main`; see `.github/RELEASING.md`.
+The workflow publishes the `<Version>` from `KeyedSemaphores/KeyedSemaphores.csproj` and requires a matching `CHANGELOG.MD` entry, so bump both in a PR first.
 
 ## Testing notes
 

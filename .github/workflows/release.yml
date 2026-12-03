@@ -1,0 +1,116 @@
+name: release
+
+# Publishes the version that is currently in KeyedSemaphores/KeyedSemaphores.csproj.
+# Bump <Version> and add a matching CHANGELOG.MD entry in a PR before running this.
+# See .github/RELEASING.md for the one-time trusted publishing setup.
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    # Windows is required because the tests also run on .NET Framework 4.8.1
+    runs-on: windows-latest
+    permissions:
+      contents: write
+      id-token: write
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Guard - only release from main
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::The release workflow must be run from the 'main' branch, but it was triggered on '${{ github.ref }}'."
+          exit 1
+
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: |
+            8.0.x
+            9.0.x
+            10.0.x
+
+      - name: Determine version
+        id: version
+        run: |
+          VERSION="$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' KeyedSemaphores/KeyedSemaphores.csproj | head -n 1 | tr -d '[:space:]')"
+          if [ -z "$VERSION" ]; then
+            echo "::error::Could not read <Version> from KeyedSemaphores/KeyedSemaphores.csproj."
+            exit 1
+          fi
+          if git rev-parse -q --verify "refs/tags/$VERSION" > /dev/null; then
+            echo "::error::Tag '$VERSION' already exists. Bump <Version> in KeyedSemaphores/KeyedSemaphores.csproj first."
+            exit 1
+          fi
+          echo "Resolved release version: $VERSION"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      # CHANGELOG.MD headings look like "# 6.2 December 3rd, 2026" (or "# 6.2.1 ..." for patches).
+      # Require an entry for this version so a release is never published without release notes.
+      - name: Extract release notes from CHANGELOG.MD
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          SHORT="${VERSION%.0}"
+          awk -v full="$VERSION" -v short="$SHORT" '
+            /^# / {
+              if (found) exit
+              if ($2 == full || $2 == short) { found = 1; next }
+            }
+            found { print }
+          ' CHANGELOG.MD | sed -e '/./,$!d' > release-notes.md
+          if [ ! -s release-notes.md ]; then
+            echo "::error::CHANGELOG.MD has no entry for version $VERSION (expected a heading like '# $SHORT <date>')."
+            exit 1
+          fi
+          cat release-notes.md
+
+      - name: Restore tools
+        run: dotnet tool restore
+
+      - name: Check formatting
+        run: dotnet csharpier check .
+
+      - name: Build
+        run: dotnet build --configuration Release
+
+      - name: Test
+        run: dotnet test --no-build --configuration Release
+
+      - name: Pack
+        run: dotnet pack KeyedSemaphores/KeyedSemaphores.csproj --no-build --configuration Release --output ./nupkg
+
+      # Request the short-lived key only after building, testing and packing; it expires after one hour.
+      - name: NuGet login (trusted publishing)
+        uses: NuGet/login@v1
+        id: nuget-login
+        with:
+          user: ${{ secrets.NUGET_USER }}
+
+      # The matching .snupkg symbol package is pushed automatically alongside the .nupkg
+      - name: Push to NuGet
+        run: dotnet nuget push ./nupkg/*.nupkg --api-key "${{ steps.nuget-login.outputs.NUGET_API_KEY }}" --source https://api.nuget.org/v3/index.json --skip-duplicate
+
+      # Only tag once publishing succeeded, so a failed run never leaves a tag without a package.
+      # gh creates the tag on the exact commit that was built.
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          gh release create "$VERSION" \
+            --target "$GITHUB_SHA" \
+            --title "$VERSION" \
+            --notes-file release-notes.md \
+            ./nupkg/*.nupkg ./nupkg/*.snupkg
