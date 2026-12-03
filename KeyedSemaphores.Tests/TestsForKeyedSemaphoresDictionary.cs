@@ -1013,4 +1013,162 @@ public class TestsForKeyedSemaphoresDictionary
         Assert.False(dictionary.IsInUse(key));
         Assert.True(jobComplet);
     }
+
+    public static TheoryData<string> FailedAcquireScenarios =>
+        new TheoryData<string>
+        {
+            "TryLock timed out",
+            "TryLockAsync with synchronous callback timed out",
+            "TryLockAsync with asynchronous callback timed out",
+            "TryLockAsync returning IDisposable timed out",
+            "Lock cancelled while waiting",
+            "LockAsync cancelled while waiting",
+            "TryLock cancelled while waiting",
+            "TryLockAsync with synchronous callback cancelled while waiting",
+            "TryLockAsync with asynchronous callback cancelled while waiting",
+            "TryLockAsync returning IDisposable cancelled while waiting",
+        };
+
+    [Theory]
+    [MemberData(nameof(FailedAcquireScenarios))]
+    public async Task FailedAcquire_ShouldNotLeakKeyedSemaphore(string scenario)
+    {
+        // Arrange
+        var dictionary = new KeyedSemaphoresDictionary<string>();
+        const string key = "test";
+        var timeout = TimeSpan.FromMilliseconds(20);
+        var callbackInvoked = false;
+        void Callback() => callbackInvoked = true;
+        Task AsyncCallback()
+        {
+            callbackInvoked = true;
+            return Task.CompletedTask;
+        }
+
+        // Act
+        using (dictionary.Lock(key, TestContext.Current.CancellationToken))
+        {
+            var testCt = TestContext.Current.CancellationToken;
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(testCt);
+            cts.CancelAfter(timeout);
+            var ct = cts.Token;
+            switch (scenario)
+            {
+                case "TryLock timed out":
+                    Assert.False(dictionary.TryLock(key, timeout, Callback, testCt));
+                    break;
+                case "TryLockAsync with synchronous callback timed out":
+                    Assert.False(await dictionary.TryLockAsync(key, timeout, Callback, testCt));
+                    break;
+                case "TryLockAsync with asynchronous callback timed out":
+                    Assert.False(
+                        await dictionary.TryLockAsync(key, timeout, AsyncCallback, testCt)
+                    );
+                    break;
+                case "TryLockAsync returning IDisposable timed out":
+                    Assert.Null(await dictionary.TryLockAsync(key, timeout, testCt));
+                    break;
+                case "Lock cancelled while waiting":
+                    Assert.ThrowsAny<OperationCanceledException>(() => dictionary.Lock(key, ct));
+                    break;
+                case "LockAsync cancelled while waiting":
+                    await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
+                        await dictionary.LockAsync(key, ct)
+                    );
+                    break;
+                case "TryLock cancelled while waiting":
+                    Assert.ThrowsAny<OperationCanceledException>(() =>
+                        dictionary.TryLock(key, Timeout.InfiniteTimeSpan, Callback, ct)
+                    );
+                    break;
+                case "TryLockAsync with synchronous callback cancelled while waiting":
+                    await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
+                        await dictionary.TryLockAsync(key, TimeSpan.FromMinutes(1), Callback, ct)
+                    );
+                    break;
+                case "TryLockAsync with asynchronous callback cancelled while waiting":
+                    await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
+                        await dictionary.TryLockAsync(
+                            key,
+                            TimeSpan.FromMinutes(1),
+                            AsyncCallback,
+                            ct
+                        )
+                    );
+                    break;
+                case "TryLockAsync returning IDisposable cancelled while waiting":
+                    await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
+                        await dictionary.TryLockAsync(key, TimeSpan.FromMinutes(1), ct)
+                    );
+                    break;
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(scenario), scenario, null);
+            }
+        }
+
+        // Assert
+        Assert.False(callbackInvoked);
+        Assert.False(dictionary.IsInUse(key));
+        Assert.Equal(0, dictionary.Count);
+
+        // The key must still be usable afterwards
+        using (await dictionary.LockAsync(key, TestContext.Current.CancellationToken))
+        {
+            Assert.True(dictionary.IsInUse(key));
+        }
+        Assert.Equal(0, dictionary.Count);
+    }
+
+    [Fact]
+    public async Task ConcurrentTimeoutsAndCancellations_ShouldNotLeakKeyedSemaphores()
+    {
+        // Arrange
+        var dictionary = new KeyedSemaphoresDictionary<int>();
+        var concurrentHolders = 0;
+        var maxConcurrentHoldersPerKey = new ConcurrentDictionary<int, int>();
+        var keyCounters = new ConcurrentDictionary<int, int>();
+
+        async Task Work(int i)
+        {
+            var key = i % 10;
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(
+                TestContext.Current.CancellationToken
+            );
+            cts.CancelAfter(TimeSpan.FromMilliseconds(i % 7));
+            try
+            {
+                var releaser = await dictionary.TryLockAsync(
+                    key,
+                    TimeSpan.FromMilliseconds(i % 5),
+                    cts.Token
+                );
+                if (releaser == null)
+                {
+                    return;
+                }
+
+                using (releaser)
+                {
+                    var holders = keyCounters.AddOrUpdate(key, 1, (_, c) => c + 1);
+                    maxConcurrentHoldersPerKey.AddOrUpdate(
+                        key,
+                        holders,
+                        (_, m) => Math.Max(m, holders)
+                    );
+                    Interlocked.Increment(ref concurrentHolders);
+                    await Task.Yield();
+                    keyCounters.AddOrUpdate(key, 0, (_, c) => c - 1);
+                }
+            }
+            catch (OperationCanceledException) { }
+        }
+
+        // Act
+        await Task.WhenAll(Enumerable.Range(0, 5000).Select(i => Task.Run(() => Work(i))));
+
+        // Assert
+        Assert.True(concurrentHolders > 0);
+        Assert.All(maxConcurrentHoldersPerKey.Values, max => Assert.Equal(1, max));
+        Assert.Equal(0, dictionary.Count);
+    }
 }
