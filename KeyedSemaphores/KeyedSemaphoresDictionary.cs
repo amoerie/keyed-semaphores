@@ -49,9 +49,11 @@ namespace KeyedSemaphores
         /// <param name="capacity">The initial number of elements that the <see cref="ConcurrentDictionary{TKey,TValue}"/> can contain.</param>
         /// <param name="comparer">The <see cref="IEqualityComparer{TKey}"/> implementation to use when comparing keys.</param>
         /// <param name="synchronousWaitDuration">
-        ///     The duration of time that will be used to wait for the semaphore synchronously.
-        ///     If each semaphore is typically held only for a very short time, it can be beneficial to wait synchronously before waiting asynchronously.
-        ///     This avoids a Task allocation and the construction of an async state machine in the cases where the synchronous wait succeeds.
+        ///     The duration of time that the asynchronous methods will block the calling thread waiting for the semaphore, before waiting asynchronously.
+        ///     The default is <see cref="TimeSpan.Zero"/>, meaning the asynchronous methods never block the calling thread.
+        ///     A non-zero value can avoid a Task allocation when the semaphore is held only very briefly, but under contention every waiting caller
+        ///     blocks a thread pool thread for this duration, which can starve the thread pool and delay the release of the lock itself.
+        ///     Only use a non-zero value if you have measured that it helps in your workload.
         /// </param>
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="concurrencyLevel"/> is less than 1. -or- <paramref name="capacity"/> is less than 0.</exception>
         public KeyedSemaphoresDictionary(
@@ -109,7 +111,7 @@ namespace KeyedSemaphores
             var keyedSemaphore = GetKeyedSemaphore(key);
             var semaphore = keyedSemaphore._semaphore;
 
-            // Wait synchronously for a little bit to try to avoid a Task allocation if we can, then wait asynchronously
+            // Optionally wait synchronously for a little bit to try to avoid a Task allocation, then wait asynchronously
             if (!semaphore.Wait(_synchronousWaitDuration, cancellationToken))
             {
                 await semaphore.WaitAsync(cancellationToken);
@@ -154,7 +156,7 @@ namespace KeyedSemaphores
             }
             else
             {
-                // Wait synchronously for a little bit to try to avoid a Task allocation if we can, then wait asynchronously
+                // Optionally wait synchronously for a little bit to try to avoid a Task allocation, then wait asynchronously
                 if (
                     !semaphore.Wait(_synchronousWaitDuration, cancellationToken)
                     && !await semaphore
@@ -204,7 +206,7 @@ namespace KeyedSemaphores
             }
             else
             {
-                // Wait synchronously for a little bit to try to avoid a Task allocation if we can, then wait asynchronously
+                // Optionally wait synchronously for a little bit to try to avoid a Task allocation, then wait asynchronously
                 if (
                     !semaphore.Wait(_synchronousWaitDuration, cancellationToken)
                     && !await semaphore
@@ -253,7 +255,7 @@ namespace KeyedSemaphores
             }
             else
             {
-                // Wait synchronously for a little bit to try to avoid a Task allocation if we can, then wait asynchronously
+                // Optionally wait synchronously for a little bit to try to avoid a Task allocation, then wait asynchronously
                 if (
                     !semaphore.Wait(_synchronousWaitDuration, cancellationToken)
                     && !await semaphore

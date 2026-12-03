@@ -81,9 +81,11 @@ namespace KeyedSemaphores
         ///     If you anticipate having a lot more unique keys, then it is recommended to choose a higher value.
         /// </param>
         /// <param name="synchronousWaitDuration">
-        ///     The duration of time that will be used to wait for the semaphore synchronously.
-        ///     If each semaphore is typically held only for a very short time, it can be beneficial to wait synchronously before waiting asynchronously.
-        ///     This avoids a Task allocation and the construction of an async state machine in the cases where the synchronous wait succeeds.
+        ///     The duration of time that the asynchronous methods will block the calling thread waiting for the semaphore, before waiting asynchronously.
+        ///     The default is <see cref="TimeSpan.Zero"/>, meaning the asynchronous methods never block the calling thread.
+        ///     A non-zero value can avoid a Task allocation when the semaphore is held only very briefly, but under contention every waiting caller
+        ///     blocks a thread pool thread for this duration, which can starve the thread pool and delay the release of the lock itself.
+        ///     Only use a non-zero value if you have measured that it helps in your workload.
         /// </param>
         public KeyedSemaphoresCollection(int numberOfSemaphores, TimeSpan synchronousWaitDuration)
             : this(
@@ -105,9 +107,11 @@ namespace KeyedSemaphores
         ///     If you anticipate having a lot more unique keys, then it is recommended to choose a higher value.
         /// </param>
         /// <param name="synchronousWaitDuration">
-        ///     The duration of time that will be used to wait for the semaphore synchronously.
-        ///     If each semaphore is typically held only for a very short time, it can be beneficial to wait synchronously before waiting asynchronously.
-        ///     This avoids a Task allocation and the construction of an async state machine in the cases where the synchronous wait succeeds.
+        ///     The duration of time that the asynchronous methods will block the calling thread waiting for the semaphore, before waiting asynchronously.
+        ///     The default is <see cref="TimeSpan.Zero"/>, meaning the asynchronous methods never block the calling thread.
+        ///     A non-zero value can avoid a Task allocation when the semaphore is held only very briefly, but under contention every waiting caller
+        ///     blocks a thread pool thread for this duration, which can starve the thread pool and delay the release of the lock itself.
+        ///     Only use a non-zero value if you have measured that it helps in your workload.
         /// </param>
         /// <param name="indexer">
         ///     The indexer that efficiently maps keys to indexes of semaphores
@@ -167,7 +171,7 @@ namespace KeyedSemaphores
             var releaser = _keyedSemaphores[index];
             var semaphore = releaser._semaphore;
 
-            // Wait synchronously for a little bit to try to avoid a Task allocation if we can, then wait asynchronously
+            // Optionally wait synchronously for a little bit to try to avoid a Task allocation, then wait asynchronously
             if (!semaphore.Wait(_synchronousWaitDuration, cancellationToken))
             {
                 await semaphore.WaitAsync(cancellationToken);
@@ -213,7 +217,7 @@ namespace KeyedSemaphores
             }
             else
             {
-                // Wait synchronously for a little bit to try to avoid a Task allocation if we can, then wait asynchronously
+                // Optionally wait synchronously for a little bit to try to avoid a Task allocation, then wait asynchronously
                 if (
                     !semaphore.Wait(_synchronousWaitDuration, cancellationToken)
                     && !await semaphore
@@ -264,7 +268,7 @@ namespace KeyedSemaphores
             }
             else
             {
-                // Wait synchronously for a little bit to try to avoid a Task allocation if we can, then wait asynchronously
+                // Optionally wait synchronously for a little bit to try to avoid a Task allocation, then wait asynchronously
                 if (
                     !semaphore.Wait(_synchronousWaitDuration, cancellationToken)
                     && !await semaphore
@@ -314,7 +318,7 @@ namespace KeyedSemaphores
             }
             else
             {
-                // Wait synchronously for a little bit to try to avoid a Task allocation if we can, then wait asynchronously
+                // Optionally wait synchronously for a little bit to try to avoid a Task allocation, then wait asynchronously
                 if (
                     !semaphore.Wait(_synchronousWaitDuration, cancellationToken)
                     && !await semaphore

@@ -1,5 +1,7 @@
-using System;
+﻿using System;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -9,6 +11,50 @@ namespace KeyedSemaphores.Tests;
 
 public class TestsForKeyedSemaphoresDictionary
 {
+    // Non-zero so that the tests below exercise both the synchronous and asynchronous wait paths
+    private static readonly TimeSpan SynchronousWaitDuration = TimeSpan.FromMilliseconds(10);
+
+    [Fact]
+    public void DefaultSynchronousWaitDuration_ShouldBeZero()
+    {
+        Assert.Equal(TimeSpan.Zero, Constants.DefaultSynchronousWaitDuration);
+    }
+
+    [Fact]
+    public async Task LockAsync_WhenContended_ShouldNotBlockTheCallingThreadByDefault()
+    {
+        // Arrange
+        var keyedSemaphores = new KeyedSemaphoresDictionary<string>();
+        const int numberOfWaiters = 50;
+        var holder = await keyedSemaphores.LockAsync("test", TestContext.Current.CancellationToken);
+
+        // Act
+        var stopwatch = Stopwatch.StartNew();
+        var waiters = new List<Task<IDisposable>>();
+        for (var i = 0; i < numberOfWaiters; i++)
+        {
+            waiters.Add(
+                keyedSemaphores.LockAsync("test", TestContext.Current.CancellationToken).AsTask()
+            );
+        }
+        stopwatch.Stop();
+
+        // Assert
+        // A synchronous wait of N ms would block this thread for at least numberOfWaiters * N ms
+        Assert.True(
+            stopwatch.Elapsed < TimeSpan.FromMilliseconds(250),
+            $"Queueing {numberOfWaiters} contended waiters took {stopwatch.Elapsed}, the calling thread was blocked"
+        );
+        Assert.All(waiters, w => Assert.False(w.IsCompleted));
+
+        holder.Dispose();
+        foreach (var waiter in waiters)
+        {
+            (await waiter).Dispose();
+        }
+        Assert.False(keyedSemaphores.IsInUse("test"));
+    }
+
     [Fact]
     public async Task ThreeDifferentLocksShouldWork()
     {
@@ -419,11 +465,16 @@ public class TestsForKeyedSemaphoresDictionary
             isCallbackInvoked = true;
         }
 
-        var dictionary = new KeyedSemaphoresDictionary<string>();
+        var dictionary = new KeyedSemaphoresDictionary<string>(
+            Environment.ProcessorCount,
+            31,
+            EqualityComparer<string>.Default,
+            SynchronousWaitDuration
+        );
         var cancelledCancellationToken = new CancellationToken(true);
         var timeout = useShortTimeout
-            ? Constants.DefaultSynchronousWaitDuration.Subtract(TimeSpan.FromMilliseconds(1))
-            : Constants.DefaultSynchronousWaitDuration.Add(TimeSpan.FromMilliseconds(1));
+            ? SynchronousWaitDuration.Subtract(TimeSpan.FromMilliseconds(1))
+            : SynchronousWaitDuration.Add(TimeSpan.FromMilliseconds(1));
 
         // Act
         Action action = () =>
@@ -456,11 +507,16 @@ public class TestsForKeyedSemaphoresDictionary
             isCallbackInvoked = true;
         }
 
-        var dictionary = new KeyedSemaphoresDictionary<string>();
+        var dictionary = new KeyedSemaphoresDictionary<string>(
+            Environment.ProcessorCount,
+            31,
+            EqualityComparer<string>.Default,
+            SynchronousWaitDuration
+        );
         var cancellationToken = default(CancellationToken);
         var timeout = useShortTimeout
-            ? Constants.DefaultSynchronousWaitDuration.Subtract(TimeSpan.FromMilliseconds(1))
-            : Constants.DefaultSynchronousWaitDuration.Add(TimeSpan.FromMilliseconds(1));
+            ? SynchronousWaitDuration.Subtract(TimeSpan.FromMilliseconds(1))
+            : SynchronousWaitDuration.Add(TimeSpan.FromMilliseconds(1));
 
         // Act
         var isLockAcquired = dictionary.TryLock("test", timeout, Callback, cancellationToken);
@@ -521,11 +577,16 @@ public class TestsForKeyedSemaphoresDictionary
             isCallbackInvoked = true;
         }
 
-        var dictionary = new KeyedSemaphoresDictionary<string>();
+        var dictionary = new KeyedSemaphoresDictionary<string>(
+            Environment.ProcessorCount,
+            31,
+            EqualityComparer<string>.Default,
+            SynchronousWaitDuration
+        );
         var cancelledCancellationToken = new CancellationToken(true);
         var timeout = useShortTimeout
-            ? Constants.DefaultSynchronousWaitDuration.Subtract(TimeSpan.FromMilliseconds(1))
-            : Constants.DefaultSynchronousWaitDuration.Add(TimeSpan.FromMilliseconds(1));
+            ? SynchronousWaitDuration.Subtract(TimeSpan.FromMilliseconds(1))
+            : SynchronousWaitDuration.Add(TimeSpan.FromMilliseconds(1));
 
         // Act
         Func<Task> action = async () =>
@@ -558,11 +619,16 @@ public class TestsForKeyedSemaphoresDictionary
             isCallbackInvoked = true;
         }
 
-        var dictionary = new KeyedSemaphoresDictionary<string>();
+        var dictionary = new KeyedSemaphoresDictionary<string>(
+            Environment.ProcessorCount,
+            31,
+            EqualityComparer<string>.Default,
+            SynchronousWaitDuration
+        );
         var cancellationToken = default(CancellationToken);
         var timeout = useShortTimeout
-            ? Constants.DefaultSynchronousWaitDuration.Subtract(TimeSpan.FromMilliseconds(1))
-            : Constants.DefaultSynchronousWaitDuration.Add(TimeSpan.FromMilliseconds(1));
+            ? SynchronousWaitDuration.Subtract(TimeSpan.FromMilliseconds(1))
+            : SynchronousWaitDuration.Add(TimeSpan.FromMilliseconds(1));
 
         // Act
         var isLockAcquired = await dictionary.TryLockAsync(
@@ -595,11 +661,16 @@ public class TestsForKeyedSemaphoresDictionary
             isCallbackInvoked = true;
         }
 
-        var dictionary = new KeyedSemaphoresDictionary<string>();
+        var dictionary = new KeyedSemaphoresDictionary<string>(
+            Environment.ProcessorCount,
+            31,
+            EqualityComparer<string>.Default,
+            SynchronousWaitDuration
+        );
         var cancelledCancellationToken = new CancellationToken(true);
         var timeout = useShortTimeout
-            ? Constants.DefaultSynchronousWaitDuration.Subtract(TimeSpan.FromMilliseconds(1))
-            : Constants.DefaultSynchronousWaitDuration.Add(TimeSpan.FromMilliseconds(1));
+            ? SynchronousWaitDuration.Subtract(TimeSpan.FromMilliseconds(1))
+            : SynchronousWaitDuration.Add(TimeSpan.FromMilliseconds(1));
 
         // Act
         Func<Task> action = async () =>
@@ -635,11 +706,16 @@ public class TestsForKeyedSemaphoresDictionary
             isCallbackInvoked = true;
         }
 
-        var dictionary = new KeyedSemaphoresDictionary<string>();
+        var dictionary = new KeyedSemaphoresDictionary<string>(
+            Environment.ProcessorCount,
+            31,
+            EqualityComparer<string>.Default,
+            SynchronousWaitDuration
+        );
         var cancellationToken = default(CancellationToken);
         var timeout = useShortTimeout
-            ? Constants.DefaultSynchronousWaitDuration.Subtract(TimeSpan.FromMilliseconds(1))
-            : Constants.DefaultSynchronousWaitDuration.Add(TimeSpan.FromMilliseconds(1));
+            ? SynchronousWaitDuration.Subtract(TimeSpan.FromMilliseconds(1))
+            : SynchronousWaitDuration.Add(TimeSpan.FromMilliseconds(1));
 
         // Act
         var isLockAcquired = await dictionary.TryLockAsync(
@@ -661,7 +737,12 @@ public class TestsForKeyedSemaphoresDictionary
     public void TryLock_WhenTimedOut_ShouldNotInvokeCallbackAndReturnFalse(bool useShortTimeout)
     {
         // Arrange
-        var dictionary = new KeyedSemaphoresDictionary<string>();
+        var dictionary = new KeyedSemaphoresDictionary<string>(
+            Environment.ProcessorCount,
+            31,
+            EqualityComparer<string>.Default,
+            SynchronousWaitDuration
+        );
         var key = "test";
         using var _ = dictionary.Lock(key, TestContext.Current.CancellationToken);
         var isCallbackInvoked = false;
@@ -672,8 +753,8 @@ public class TestsForKeyedSemaphoresDictionary
         }
 
         var timeout = useShortTimeout
-            ? Constants.DefaultSynchronousWaitDuration.Subtract(TimeSpan.FromMilliseconds(1))
-            : Constants.DefaultSynchronousWaitDuration.Add(TimeSpan.FromMilliseconds(1));
+            ? SynchronousWaitDuration.Subtract(TimeSpan.FromMilliseconds(1))
+            : SynchronousWaitDuration.Add(TimeSpan.FromMilliseconds(1));
 
         // Act
         var isLockAcquired = dictionary.TryLock(
@@ -695,12 +776,17 @@ public class TestsForKeyedSemaphoresDictionary
     public void TryLock_WhenNotTimedOut_ShouldInvokeCallbackAndReturnTrue(bool useShortTimeout)
     {
         // Arrange
-        var dictionary = new KeyedSemaphoresDictionary<string>();
+        var dictionary = new KeyedSemaphoresDictionary<string>(
+            Environment.ProcessorCount,
+            31,
+            EqualityComparer<string>.Default,
+            SynchronousWaitDuration
+        );
         var key = "test";
         var isCallbackInvoked = false;
         var timeout = useShortTimeout
-            ? Constants.DefaultSynchronousWaitDuration.Subtract(TimeSpan.FromMilliseconds(1))
-            : Constants.DefaultSynchronousWaitDuration.Add(TimeSpan.FromMilliseconds(1));
+            ? SynchronousWaitDuration.Subtract(TimeSpan.FromMilliseconds(1))
+            : SynchronousWaitDuration.Add(TimeSpan.FromMilliseconds(1));
 
         void Callback()
         {
@@ -729,13 +815,18 @@ public class TestsForKeyedSemaphoresDictionary
     )
     {
         // Arrange
-        var dictionary = new KeyedSemaphoresDictionary<string>();
+        var dictionary = new KeyedSemaphoresDictionary<string>(
+            Environment.ProcessorCount,
+            31,
+            EqualityComparer<string>.Default,
+            SynchronousWaitDuration
+        );
         var key = "test";
         using var _ = await dictionary.LockAsync(key, TestContext.Current.CancellationToken);
         var isCallbackInvoked = false;
         var timeout = useShortTimeout
-            ? Constants.DefaultSynchronousWaitDuration.Subtract(TimeSpan.FromMilliseconds(1))
-            : Constants.DefaultSynchronousWaitDuration.Add(TimeSpan.FromMilliseconds(1));
+            ? SynchronousWaitDuration.Subtract(TimeSpan.FromMilliseconds(1))
+            : SynchronousWaitDuration.Add(TimeSpan.FromMilliseconds(1));
 
         void Callback()
         {
@@ -764,12 +855,17 @@ public class TestsForKeyedSemaphoresDictionary
     )
     {
         // Arrange
-        var dictionary = new KeyedSemaphoresDictionary<string>();
+        var dictionary = new KeyedSemaphoresDictionary<string>(
+            Environment.ProcessorCount,
+            31,
+            EqualityComparer<string>.Default,
+            SynchronousWaitDuration
+        );
         var key = "test";
         var isCallbackInvoked = false;
         var timeout = useShortTimeout
-            ? Constants.DefaultSynchronousWaitDuration.Subtract(TimeSpan.FromMilliseconds(1))
-            : Constants.DefaultSynchronousWaitDuration.Add(TimeSpan.FromMilliseconds(1));
+            ? SynchronousWaitDuration.Subtract(TimeSpan.FromMilliseconds(1))
+            : SynchronousWaitDuration.Add(TimeSpan.FromMilliseconds(1));
 
         void Callback()
         {
@@ -796,11 +892,16 @@ public class TestsForKeyedSemaphoresDictionary
     public async Task TryLockAsync_WithoutCallback_ShouldReturnDisposable(bool useShortTimeout)
     {
         // Arrange
-        var dictionary = new KeyedSemaphoresDictionary<string>();
+        var dictionary = new KeyedSemaphoresDictionary<string>(
+            Environment.ProcessorCount,
+            31,
+            EqualityComparer<string>.Default,
+            SynchronousWaitDuration
+        );
         var key = "test";
         var timeout = useShortTimeout
-            ? Constants.DefaultSynchronousWaitDuration.Subtract(TimeSpan.FromMilliseconds(1))
-            : Constants.DefaultSynchronousWaitDuration.Add(TimeSpan.FromMilliseconds(1));
+            ? SynchronousWaitDuration.Subtract(TimeSpan.FromMilliseconds(1))
+            : SynchronousWaitDuration.Add(TimeSpan.FromMilliseconds(1));
 
         // Act
         using (
@@ -827,11 +928,16 @@ public class TestsForKeyedSemaphoresDictionary
     )
     {
         // Arrange
-        var dictionary = new KeyedSemaphoresDictionary<string>();
+        var dictionary = new KeyedSemaphoresDictionary<string>(
+            Environment.ProcessorCount,
+            31,
+            EqualityComparer<string>.Default,
+            SynchronousWaitDuration
+        );
         var key = "test";
         var timeout = useShortTimeout
-            ? Constants.DefaultSynchronousWaitDuration.Subtract(TimeSpan.FromMilliseconds(1))
-            : Constants.DefaultSynchronousWaitDuration.Add(TimeSpan.FromMilliseconds(1));
+            ? SynchronousWaitDuration.Subtract(TimeSpan.FromMilliseconds(1))
+            : SynchronousWaitDuration.Add(TimeSpan.FromMilliseconds(1));
 
         // Act
         using var lockScopeOne = await dictionary.TryLockAsync(
@@ -859,13 +965,18 @@ public class TestsForKeyedSemaphoresDictionary
     )
     {
         // Arrange
-        var dictionary = new KeyedSemaphoresDictionary<string>();
+        var dictionary = new KeyedSemaphoresDictionary<string>(
+            Environment.ProcessorCount,
+            31,
+            EqualityComparer<string>.Default,
+            SynchronousWaitDuration
+        );
         var key = "test";
         var jobComplet = false;
         var jobEntered = false;
         var timeout = useShortTimeout
-            ? Constants.DefaultSynchronousWaitDuration.Subtract(TimeSpan.FromMilliseconds(1))
-            : Constants.DefaultSynchronousWaitDuration.Add(TimeSpan.FromMilliseconds(1));
+            ? SynchronousWaitDuration.Subtract(TimeSpan.FromMilliseconds(1))
+            : SynchronousWaitDuration.Add(TimeSpan.FromMilliseconds(1));
 
         async Task<bool> Job()
         {
