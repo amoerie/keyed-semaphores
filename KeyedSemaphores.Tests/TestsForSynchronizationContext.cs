@@ -17,7 +17,7 @@ public class TestsForSynchronizationContext
 
         public int Posts => Volatile.Read(ref _posts);
 
-        public override void Post(SendOrPostCallback d, object state)
+        public override void Post(SendOrPostCallback d, object? state)
         {
             Interlocked.Increment(ref _posts);
             base.Post(d, state);
