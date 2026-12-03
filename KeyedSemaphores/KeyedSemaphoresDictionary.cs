@@ -55,7 +55,7 @@ namespace KeyedSemaphores
         ///     blocks a thread pool thread for this duration, which can starve the thread pool and delay the release of the lock itself.
         ///     Only use a non-zero value if you have measured that it helps in your workload.
         /// </param>
-        /// <exception cref="ArgumentOutOfRangeException"><paramref name="concurrencyLevel"/> is less than 1. -or- <paramref name="capacity"/> is less than 0.</exception>
+        /// <exception cref="ArgumentOutOfRangeException"><paramref name="concurrencyLevel"/> is less than 1. -or- <paramref name="capacity"/> is less than 0. -or- <paramref name="synchronousWaitDuration"/> is negative.</exception>
         public KeyedSemaphoresDictionary(
             int concurrencyLevel,
             int capacity,
@@ -63,6 +63,15 @@ namespace KeyedSemaphores
             TimeSpan synchronousWaitDuration
         )
         {
+            if (synchronousWaitDuration < TimeSpan.Zero)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(synchronousWaitDuration),
+                    synchronousWaitDuration,
+                    "Synchronous wait duration cannot be negative"
+                );
+            }
+
             _keyedSemaphores = new ConcurrentDictionary<TKey, RefCountedKeyedSemaphore<TKey>>(
                 concurrencyLevel,
                 capacity,
@@ -146,14 +155,7 @@ namespace KeyedSemaphores
             {
                 throw new ArgumentNullException(nameof(key));
             }
-            if (timeout < TimeSpan.Zero)
-            {
-                throw new ArgumentOutOfRangeException(
-                    nameof(timeout),
-                    timeout,
-                    "Timeout cannot be negative"
-                );
-            }
+            Timeouts.ThrowIfInvalid(timeout);
 
             cancellationToken.ThrowIfCancellationRequested();
 
@@ -163,7 +165,7 @@ namespace KeyedSemaphores
 
             try
             {
-                if (timeout < _synchronousWaitDuration)
+                if (Timeouts.FitsInSynchronousWait(timeout, _synchronousWaitDuration))
                 {
                     if (!semaphore.Wait(timeout, cancellationToken))
                     {
@@ -177,7 +179,10 @@ namespace KeyedSemaphores
                         !semaphore.Wait(_synchronousWaitDuration, cancellationToken)
                         && !await semaphore
                             .WaitAsync(
-                                timeout.Subtract(_synchronousWaitDuration),
+                                Timeouts.RemainingAfterSynchronousWait(
+                                    timeout,
+                                    _synchronousWaitDuration
+                                ),
                                 cancellationToken
                             )
                             .ConfigureAwait(false)
@@ -220,6 +225,7 @@ namespace KeyedSemaphores
         {
             if (key == null)
                 throw new ArgumentNullException(nameof(key));
+            Timeouts.ThrowIfInvalid(timeout);
 
             cancellationToken.ThrowIfCancellationRequested();
 
@@ -229,7 +235,7 @@ namespace KeyedSemaphores
 
             try
             {
-                if (timeout < _synchronousWaitDuration)
+                if (Timeouts.FitsInSynchronousWait(timeout, _synchronousWaitDuration))
                 {
                     if (!semaphore.Wait(timeout, cancellationToken))
                     {
@@ -243,7 +249,10 @@ namespace KeyedSemaphores
                         !semaphore.Wait(_synchronousWaitDuration, cancellationToken)
                         && !await semaphore
                             .WaitAsync(
-                                timeout.Subtract(_synchronousWaitDuration),
+                                Timeouts.RemainingAfterSynchronousWait(
+                                    timeout,
+                                    _synchronousWaitDuration
+                                ),
                                 cancellationToken
                             )
                             .ConfigureAwait(false)
@@ -285,6 +294,7 @@ namespace KeyedSemaphores
         {
             if (key == null)
                 throw new ArgumentNullException(nameof(key));
+            Timeouts.ThrowIfInvalid(timeout);
 
             cancellationToken.ThrowIfCancellationRequested();
 
@@ -294,7 +304,7 @@ namespace KeyedSemaphores
 
             try
             {
-                if (timeout < _synchronousWaitDuration)
+                if (Timeouts.FitsInSynchronousWait(timeout, _synchronousWaitDuration))
                 {
                     if (!semaphore.Wait(timeout, cancellationToken))
                     {
@@ -308,7 +318,10 @@ namespace KeyedSemaphores
                         !semaphore.Wait(_synchronousWaitDuration, cancellationToken)
                         && !await semaphore
                             .WaitAsync(
-                                timeout.Subtract(_synchronousWaitDuration),
+                                Timeouts.RemainingAfterSynchronousWait(
+                                    timeout,
+                                    _synchronousWaitDuration
+                                ),
                                 cancellationToken
                             )
                             .ConfigureAwait(false)
@@ -364,6 +377,7 @@ namespace KeyedSemaphores
         {
             if (key == null)
                 throw new ArgumentNullException(nameof(key));
+            Timeouts.ThrowIfInvalid(timeout);
             cancellationToken.ThrowIfCancellationRequested();
 
             var keyedSemaphore = GetKeyedSemaphore(key);
