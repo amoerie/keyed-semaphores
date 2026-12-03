@@ -40,7 +40,7 @@ CI runs on `windows-latest` and executes all four steps above. PRs must pass for
 
 - Formatting is enforced by **CSharpier** — run `dotnet csharpier .` to auto-format before committing.
 - `TreatWarningsAsErrors` is enabled; fix all warnings.
-- Nullable reference types are enabled (`<Nullable>Enable</Nullable>`).
+- Nullable reference types are enabled for every project via `Directory.Build.props`; don't disable them per project or file.
 - C# language version is locked to 8.0.
 
 ## Key source files

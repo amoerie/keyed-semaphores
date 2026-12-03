@@ -1,0 +1,6 @@
+<Project>
+  <PropertyGroup>
+    <!-- Nullable reference types are enabled for every project in the solution -->
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+</Project>
