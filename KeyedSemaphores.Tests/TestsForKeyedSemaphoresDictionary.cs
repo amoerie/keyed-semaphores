@@ -1243,7 +1243,7 @@ public class TestsForKeyedSemaphoresDictionary
     {
         public int Posts;
 
-        public override void Post(SendOrPostCallback d, object state)
+        public override void Post(SendOrPostCallback d, object? state)
         {
             Interlocked.Increment(ref Posts);
             base.Post(d, state);
