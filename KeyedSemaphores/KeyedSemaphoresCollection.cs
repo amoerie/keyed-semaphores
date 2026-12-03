@@ -174,7 +174,7 @@ namespace KeyedSemaphores
             // Optionally wait synchronously for a little bit to try to avoid a Task allocation, then wait asynchronously
             if (!semaphore.Wait(_synchronousWaitDuration, cancellationToken))
             {
-                await semaphore.WaitAsync(cancellationToken);
+                await semaphore.WaitAsync(cancellationToken).ConfigureAwait(false);
             }
 
             return releaser;
